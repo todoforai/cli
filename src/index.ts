@@ -609,7 +609,7 @@ async function main() {
       ...(templateId ? { specId: templateId } : { template: {
         name: inlineTitle as string,
         description: (args.note as string) || (inlineTitle as string),
-        body: `Handle this item: ${inlineTitle}${args.note ? `\n\n${args.note}` : ""}`,
+        body: (args.note as string) || (inlineTitle as string),
       } }),
       ...(args.title ? { title: args.title as string } : {}),
       ...(args.note ? { note: args.note as string } : {}),
