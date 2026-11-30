@@ -5,8 +5,9 @@ import { BRIGHT_WHITE, RESET } from "./colors";
 
 /** Raw-mode prompt with bracketed paste: multiline paste preserved, Enter submits.
  *  Returns { promise, cancel } — call cancel() to abort the prompt externally. */
-export function readMultiline(prompt: string, history?: string[]): { promise: Promise<string>; cancel: () => void } {
+export function readMultiline(prompt: string, history?: string[]): { promise: Promise<string>; cancel: () => void; print: (text: string) => void } {
   let cancelFn: () => void = () => {};
+  let printFn: (text: string) => void = (text) => process.stderr.write(`${text}\n`);
   const promise = new Promise<string>((resolve, reject) => {
     const out = process.stderr;
     let buf = "";
@@ -284,8 +285,17 @@ export function readMultiline(prompt: string, history?: string[]): { promise: Pr
     process.stdin.on("data", onData);
 
     cancelFn = () => finish(true);
+    // A line above the prompt (e.g. a show that arrived while typing): clear, print, redraw the input.
+    printFn = (text) => {
+      if (done) return void out.write(`${text}\n`);
+      out.write("\r");
+      if (screenRow > 0) out.write(`\x1b[${screenRow}A`);
+      out.write(`\x1b[J${text.replace(/\n/g, "\r\n")}\r\n`);
+      screenRow = 0;
+      redraw();
+    };
   });
-  return { promise, cancel: () => cancelFn() };
+  return { promise, cancel: () => cancelFn(), print: (text: string) => printFn(text) };
 }
 
 export async function readStdin(): Promise<string> {

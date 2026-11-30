@@ -4,6 +4,7 @@ import { FrontendWebSocket } from "@shared/api";
 import { singleChar } from "./select";
 import { getBlockNewPatterns } from "@shared/fbe/permissionUtils";
 import { renderDiff } from "./diff-view";
+import { showEventLines, isSummaryBranchEvent } from "./show-line";
 import { YELLOW, GREEN, RED, DIM, CYAN, RESET } from "./colors";
 import { setActiveRun, cancelActiveRun, shutdown, withTimeout, stopsRunOnExit, detachNotice } from "./shutdown";
 
@@ -76,17 +77,19 @@ export interface WatchOpts {
   activityEvent?: { set(): void };
   /** Messages buffered during callback handoff to replay before watching. */
   replayMessages?: Array<[string, any]>;
+  /** For show links (local backend → local frontend). */
+  apiUrl: string;
 }
 
 export async function watchTodo(
   ws: FrontendWebSocket,
   todoId: string,
   projectId: string,
-  opts: WatchOpts = {},
+  opts: WatchOpts,
 ): Promise<boolean> {
   const ignore = new Set([
     "todo:msg_start", "todo:msg_done", "todo:msg_stop_sequence",
-    "todo:msg_meta_ai", "todo:new_message_created",
+    "todo:msg_meta_ai", "predict:reply_updated",
     "block:end", "block:sh_msg_start", "block:sh_done",
   ]);
   // Old-style block start events — store info but don't display
@@ -208,6 +211,10 @@ export async function watchTodo(
   }
 
   const callback = (msgType: string, payload: any) => {
+    // A show prints as one link line; the rest of the visual summary branch stays hidden (show-line.ts).
+    const shows = showEventLines(msgType, payload, opts.apiUrl);
+    if (shows.length) { for (const line of shows) process.stderr.write(`\n${line}\n`); signalActivity(); return; }
+    if (isSummaryBranchEvent(payload) || msgType === "todo:new_message_created") return;
     if (msgType === "block:message") {
       process.stdout.write(payload.content || "");
       signalActivity();

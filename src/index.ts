@@ -31,6 +31,7 @@ import { runDeviceLogin, DeviceLoginError } from "./device-login";
 import { BRIGHT_WHITE, CYAN, DIM, GREEN, YELLOW, RED, BRAND, RESET } from "./colors";
 import { printLogo } from "./logo";
 import { getFrontendUrl } from "./urls";
+import { PASSIVE_EVENTS, isSummaryBranchEvent, showEventLines } from "./show-line";
 import { printFullChat, applySlice, toAnthropicShape, type InspectMode, type InspectFormat } from "./inspect";
 import { selectProject, selectAgent, getDisplayName, getItemId, resolveAgentMatch } from "./select";
 import { watchTodo } from "./watch";
@@ -108,12 +109,17 @@ async function interactiveLoop(
         "block:end", "block:sh_msg_start", "block:sh_done",
       ]);
       const buffered: Array<[string, any]> = [];
+      // After a turn the prompt stays open while the visual summary branch and the reply prediction
+      // run: neither is activity (no watch). A show prints above the prompt, keeping the typed input.
+      const { promise: inputPromise, cancel: cancelInput, print: printAbovePrompt } = readMultiline(`${BRIGHT_WHITE}TODO>${RESET} `, cfg.getHistory());
       ws.setCallback(todoId, (msgType: string, payload: any) => {
+        const shows = showEventLines(msgType, payload, api.apiUrl);
+        if (shows.length) { for (const line of shows) printAbovePrompt(line); return; }
+        if (isSummaryBranchEvent(payload) || PASSIVE_EVENTS.has(msgType)) return;
         buffered.push([msgType, payload]);
         if (!ignoreActivity.has(msgType)) activityResolve?.();
       });
 
-      const { promise: inputPromise, cancel: cancelInput } = readMultiline(`${BRIGHT_WHITE}TODO>${RESET} `, cfg.getHistory());
 
       const winner = await Promise.race([
         inputPromise.then((v) => ({ tag: "input" as const, value: v })),
@@ -126,7 +132,7 @@ async function interactiveLoop(
         inputPromise.catch(() => {}); // swallow cancel rejection
         process.stderr.write("\r\x1b[K"); // clear prompt line
         await watchTodo(ws, todoId, projectId, {
-          json, autoApprove, agentSettings: agent,
+          json, autoApprove, agentSettings: agent, apiUrl: api.apiUrl,
           replayMessages: buffered,
         });
         continue;
@@ -145,7 +151,7 @@ async function interactiveLoop(
       process.stderr.write("─".repeat(40) + "\n");
       await appendTracked(api, ws, projectId, input, agent, todoId);
       await watchTodo(ws, todoId, projectId, {
-        json, autoApprove, agentSettings: agent,
+        json, autoApprove, agentSettings: agent, apiUrl: api.apiUrl,
       });
     } catch {
       break;
@@ -804,7 +810,7 @@ async function main() {
       }
 
       await watchTodo(ws, todoId, projectId, {
-        json: !!args.json, autoApprove, agentSettings: agent,
+        json: !!args.json, autoApprove, agentSettings: agent, apiUrl: api.apiUrl,
       });
 
       if (!args["non-interactive"]) {
@@ -856,7 +862,7 @@ async function main() {
       cfg.addToHistory(followUp);
       await appendTracked(api, ws, projectId, followUp, agent, todoId);
       await linkToSpawningBlock(api, todoId);
-      await watchTodo(ws, todoId, projectId, { json: !!args.json, autoApprove, agentSettings: agent });
+      await watchTodo(ws, todoId, projectId, { json: !!args.json, autoApprove, agentSettings: agent, apiUrl: api.apiUrl });
     }
     if (!args["non-interactive"]) {
       await interactiveLoop(ws, api, todoId, projectId, agent, !!args.json, autoApprove, cfg);
@@ -1072,6 +1078,7 @@ async function main() {
       json: !!args.json,
       autoApprove,
       agentSettings: agent,
+      apiUrl: api.apiUrl,
     });
 
     // ── interactive follow-up ──
