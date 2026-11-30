@@ -202,6 +202,7 @@ export function parseCliArgs() {
       disk: { type: "string" },
       plan: { type: "boolean" },
       for: { type: "string" },
+      team: { type: "string" },
       yes: { type: "boolean", short: "y" },
       url: { type: "string" },
       account: { type: "string" },

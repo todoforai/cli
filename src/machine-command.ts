@@ -14,8 +14,10 @@ Usage:
   tfa-cli machine size                              current size, what the plan includes, price
   tfa-cli machine size --disk 20 [--memory 4] [--cpus 2]   resize (unset = keep current)
   tfa-cli machine size --plan                       back to the plan's size (stops the charge)
-  tfa-cli machine size --for <email> [--disk …]     a member's machine on a workspace you own or admin,
-                                                    paid from that workspace's credit
+  tfa-cli machine size --for <email> [--disk …]     a member's machine on a team you own or admin,
+                                                    paid from that team's credit
+  tfa-cli machine size --team <name|id> [--for …]   which team (needed when the person is on several;
+                                                    defaults to the team of $TODOFORAI_PROJECT_ID)
 
 Options:
   --memory GB   ${VM_UPGRADE.MEMORY_GB.join(", ")}
@@ -31,8 +33,12 @@ From an agent shell nothing is applied: an approval card goes to the user, whose
 `);
 }
 
-type Scope = { ownerId?: string; userId?: string };
-interface MachineState { plan: VmResources; upgrade: VmResources | null; pendingDisk: { diskGb: number; graceUntil: number } | null; dailyUsd: number; monthlyUsd: number; payerId?: string }
+/** What the API is sent: the team by id, never by owner (one owner funds several teams). */
+type Scope = { organizationId?: string; userId?: string };
+/** `payerId`: the team owner, whose credit a team VM spends (display/no-op checks only, not sent). */
+type Target = { scope: Scope; payerId?: string };
+interface MachineState { plan: VmResources; upgrade: VmResources | null; pendingDisk: { diskGb: number; graceUntil: number } | null; dailyUsd: number; monthlyUsd: number; payerId?: string; organizationId?: string }
+interface RosterTeam { organizationId: string; name?: string; ownerId: string; ownerEmail?: string; canManage?: boolean; teamProjectIds?: string[]; members?: { id: string; email?: string }[] }
 
 const fmt = (r: VmResources) => `${r.memoryGb} GB RAM · ${r.vcpus} vCPU · ${r.diskGb} GB disk`;
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -50,25 +56,46 @@ function pick(flag: string, raw: unknown, options: readonly number[], planValue:
   fail(`--${flag} ${raw}: choose ${[planValue, ...options.filter((o) => o > planValue)].join(", ")}`);
 }
 
-/** `--for <email>`: a member (or the owner) of a workspace the caller owns or admins. */
-async function resolveScope(api: ApiClient, who: string | undefined): Promise<Scope> {
-  if (!who) return {};
-  const q = who.toLowerCase();
-  const teams: any[] = await api.getTeams();
-  for (const t of teams.filter((t) => t.canManage)) {
-    if (t.ownerEmail?.toLowerCase() === q || t.ownerId === who) return { ownerId: t.ownerId, userId: t.ownerId };
-    const m = t.members?.find((m: any) => m.email?.toLowerCase() === q || m.id === who);
-    if (m) return { ownerId: t.ownerId, userId: m.id };
+const teamLabel = (t: RosterTeam) => `${t.name || t.ownerEmail || t.ownerId} (${t.organizationId})`;
+
+/**
+ * `--for <email>` / `--team <name|id>`: one machine on one team the caller owns or admins.
+ * The team is picked explicitly (--team), else from the current workspace, else the only
+ * candidate; anything still ambiguous fails rather than guessing whose credit to spend.
+ */
+async function resolveTarget(api: ApiClient, who: string | undefined, team: string | undefined): Promise<Target> {
+  if (!who && !team) return { scope: {} };
+  const q = who?.toLowerCase();
+  const personOn = (t: RosterTeam): string | undefined => {
+    if (!who) return undefined; // the caller's own machine on that team (server default)
+    if (t.ownerEmail?.toLowerCase() === q || t.ownerId === who) return t.ownerId;
+    return t.members?.find((m) => m.email?.toLowerCase() === q || m.id === who)?.id;
+  };
+  const managed: RosterTeam[] = ((await api.getTeams()) as RosterTeam[]).filter((t) => t.canManage);
+  let candidates = managed.filter((t) => !who || personOn(t));
+  if (team) {
+    const tq = team.toLowerCase();
+    candidates = candidates.filter((t) => t.organizationId === team || t.name?.toLowerCase() === tq);
+  } else if (candidates.length > 1) {
+    const projectId = getEnv("PROJECT_ID");
+    const here = candidates.filter((t) => projectId && t.teamProjectIds?.includes(projectId));
+    if (here.length === 1) candidates = here;
   }
-  fail(`--for ${who}: not a member of a workspace you own or admin`);
+  if (candidates.length === 0)
+    fail(who ? `--for ${who}: not a member of ${team ? `team ${team}` : "a team"} you own or admin` : `--team ${team}: not a team you own or admin`);
+  if (candidates.length > 1)
+    fail(`${who ?? "You"} ${who ? "is" : "are"} on several teams you manage; pick one with --team <name|id>:\n${candidates.map((t) => `  ${teamLabel(t)}`).join("\n")}`);
+  const [t] = candidates;
+  const userId = personOn(t);
+  return { scope: { organizationId: t.organizationId, ...(userId && { userId }) }, payerId: t.ownerId };
 }
 
 export async function machineCommand(api: ApiClient, positionals: string[], args: Record<string, any>) {
   const sub = positionals[1] ?? "size";
   if (sub !== "size") { printMachineHelp(); fail(`Unknown 'machine' subcommand: ${sub}`); }
   // An agent shell can't read the roster (billing.* is denied): a teammate's machine is sized on the Team page.
-  if (args.for && api.apiKey.startsWith("dst_")) fail("--for isn't available from an agent shell; the owner or an admin sizes a teammate's machine on the Team page (Custom…).");
-  const scope = await resolveScope(api, args.for);
+  if ((args.for || args.team) && api.apiKey.startsWith("dst_")) fail("--for/--team aren't available from an agent shell; the owner or an admin sizes a team machine on the Team page (Custom…).");
+  const { scope, payerId } = await resolveTarget(api, args.for, args.team);
   const state: MachineState = await api.getMachineSize(scope);
   const { plan } = state;
   const current = state.upgrade ?? plan;
@@ -79,7 +106,7 @@ export async function machineCommand(api: ApiClient, positionals: string[], args
     const out = process.stdout;
     out.write(`${BOLD}${fmt(current)}${RESET}${state.upgrade ? "" : `  ${DIM}(plan size)${RESET}`}\n`);
     out.write(`${DIM}plan includes ${fmt(plan)}${RESET}\n`);
-    out.write(state.monthlyUsd ? `${usd(state.monthlyUsd)}/mo above the plan (${usd(state.dailyUsd)}/day)${state.payerId && scope.ownerId && state.payerId === scope.ownerId ? ", workspace credit" : ""}\n` : `nothing above the plan\n`);
+    out.write(state.monthlyUsd ? `${usd(state.monthlyUsd)}/mo above the plan (${usd(state.dailyUsd)}/day)${scope.organizationId && state.payerId === payerId ? ", team credit" : ""}\n` : `nothing above the plan\n`);
     if (state.pendingDisk) out.write(`${YELLOW}disk can't shrink below ${state.pendingDisk.diskGb} GB yet (data on it); billed after ${new Date(state.pendingDisk.graceUntil).toLocaleDateString()}${RESET}\n`);
     out.write(`${DIM}max ${VM_UPGRADE.MEMORY_GB.at(-1)} GB RAM · ${VM_UPGRADE.VCPUS.at(-1)} vCPU · ${VM_UPGRADE.DISK_GB.at(-1)} GB disk — tfa-cli machine size --help${RESET}\n`);
     return;
@@ -91,12 +118,14 @@ export async function machineCommand(api: ApiClient, positionals: string[], args
     diskGb: pick("disk", args.disk, VM_UPGRADE.DISK_GB, plan.diskGb, current.diskGb),
   };
   const resources = vmUpgradeMonthlyUsd(target, plan) === 0 ? null : target;
-  // Same size, same payer, nothing pending: nothing to do (a pending disk shrink is retried by applying again).
-  const samePayer = !resources || !scope.ownerId || state.payerId === scope.ownerId;
-  if (JSON.stringify(resources) === JSON.stringify(state.upgrade) && samePayer && !state.pendingDisk) { process.stderr.write(`Already ${fmt(current)}\n`); return; }
+  // Same size on the same team's VM, same payer, nothing pending: nothing to do (a pending disk shrink is retried by applying again).
+  // state.organizationId (when the server sends it) names the VM the upgrade sits on.
+  const sameVm = state.organizationId === undefined || state.organizationId === scope.organizationId;
+  const samePayer = !resources || !scope.organizationId || state.payerId === payerId;
+  if (JSON.stringify(resources) === JSON.stringify(state.upgrade) && sameVm && samePayer && !state.pendingDisk) { process.stderr.write(`Already ${fmt(current)}\n`); return; }
   const billed = billedVmResources(resources, plan, state.pendingDisk, Date.now());
   const monthly = vmUpgradeMonthlyUsd(billed, plan);
-  const summary = `${fmt(current)} → ${fmt(target)}: ${monthly ? `${usd(monthly)}/mo (${usd(vmUpgradeDailyUsd(billed, plan))}/day) from ${scope.ownerId ? "the workspace's" : "your"} credit` : "no charge"}`;
+  const summary = `${fmt(current)} → ${fmt(target)}: ${monthly ? `${usd(monthly)}/mo (${usd(vmUpgradeDailyUsd(billed, plan))}/day) from ${scope.organizationId ? "the team's" : "your"} credit` : "no charge"}`;
 
   // An agent shell may only propose it: it spends credit and restarts the machine (the server refuses dst_ too).
   if (api.apiKey.startsWith("dst_")) {
