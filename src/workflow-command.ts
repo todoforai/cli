@@ -12,7 +12,7 @@ export function printWorkflowHelp() {
 tfa-cli workflow — the project's workflows (the Workflows view on the board, in the app)
 
 A workflow is a graph. Trigger nodes wait (time, timeout, watch, webhook, source, composer, human buttons);
-run nodes run (an AI prompt, a shell command on a machine, an inbox builtin). Lines go from → to; "when"
+run nodes run (an AI prompt, or a shell command on a machine). Lines go from → to; "when"
 names the outcome that takes a line (none = plain done). A todo is one run: it moves node to node,
 staying in its board group. <workflow> and <step> are an id or the exact name (case aside); a near
 miss is refused with what it may have meant.
@@ -37,7 +37,8 @@ A run is the todo itself, so runs are handled as todos:
 What a box gets and gives (its input = what the step before gave on):
   ai     the input as its message, input files attached; gives its last answer and that answer's files
   shell  runs on "machine" in its own dir: input text on stdin, input files in $TFA_IN; gives its
-         stdout and the files it writes to $OUT; exit 0 = plain line, else the "failed" line; 10 min max
+         stdout and the files it writes to $OUT; write an outcome name to $TFA_OUTCOME to pick that
+         "when" line (exit 0 without it = plain line, non-zero = "failed" line); 10 min max
   human  waits for one of its buttons (in the app, or todo next); passes its input on unchanged
   time / timeout / watch / webhook   wait; a fire's payload is the next box's input
 A run that stopped (server restart, machine offline, lost result) is marked "Stuck: …" in its chat
@@ -53,7 +54,7 @@ JSON shape (what get --json prints):
 
 Common 1-step patterns (standing automations, crons, watches, RSS feeds and group feeds are all workflows):
   • Act on each item (AI run): connect the trigger to a { "id": "work", "kind": "run", "title": "…", "script": { "kind": "ai", "prompt": "…" } } node.
-  • File & triage into a board group: set top-level "group": "<slug>" and connect the trigger to triage (builtin: "triage", mode: "d3") → merge (builtin: "merge", mode: "d3").
+  • File into a board group: set top-level "group": "<slug>"; a lone trigger files an unstarted draft, or connect it to a shell/AI step (use $TFA_OUTCOME to branch).
   • Wake a todo on each fire (no new run): a lone trigger with "todo": "<todoId>", e.g.
     { "id": "start", "kind": "trigger", "title": "Every Monday 08:00", "todo": "<todoId>", "description": "Weekly check: …",
       "on": { "kind": "time", "expr": "mon@8:00" } }   (time, watch or webhook; no lines; the description is the message)
@@ -84,7 +85,7 @@ const on = (t: any): string => {
   }
 };
 const script = (s: any): string =>
-  s.kind === "ai" ? `ai "${s.prompt.split("\n")[0].slice(0, 80)}"` : s.kind === "shell" ? `shell "${s.cmd.split("\n")[0].slice(0, 80)}" on ${s.machine}` : `${s.builtin} ${s.mode}`;
+  s.kind === "ai" ? `ai "${s.prompt.split("\n")[0].slice(0, 80)}"` : s.kind === "shell" ? `shell "${s.cmd.split("\n")[0].slice(0, 80)}" on ${s.machine}` : String(s.kind ?? "unknown");
 
 /** A workflow as text: each node (⚡ waits, ▶ runs) with the lines out of it. */
 export function workflowText(w: any, names: (id: string) => string | undefined = () => undefined): string {
