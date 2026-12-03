@@ -26,7 +26,7 @@ import { DEFAULT_API_URL, VERSION, getEnv, printUsage, printStatusHelp, printSho
 import { readMultiline, readStdin } from "./input";
 import { getAgentWorkspacePaths, autoCreateAgent } from "./agent";
 import { ConfigStore } from "./config";
-import { readCredential, runActorToken } from "./credentials";
+import { readCredential, runActorToken, activeProfile, sameProfile } from "./credentials";
 import { runDeviceLogin, DeviceLoginError } from "./device-login";
 import { BRIGHT_WHITE, CYAN, DIM, GREEN, YELLOW, RED, BRAND, RESET } from "./colors";
 import { printLogo } from "./logo";
@@ -51,7 +51,7 @@ import { widgetsCommand } from "./widgets-command";
 import { changelogCommand, printChangelogHelp, printChangesSince } from "./changelog-command";
 import { parseSchedule, startNow } from "./manage-command";
 import { createHash, randomUUID } from "crypto";
-import { ensureBridgeRunning } from "./ensure-bridge";
+import { ensureBridgeRunning, setExplicitBridgeProfile } from "./ensure-bridge";
 import { spawnMayflyBridge } from "./isolated";
 
 /** `--alias <todoId>:<alias>` names its own todo, so no current todo is needed. */
@@ -298,11 +298,30 @@ async function main() {
     else console.log("No configuration file to reset");
     return;
   }
+  // ── resolve credential profile (--profile > TODOFORAI_PROFILE) ──
+  const explicitProfile = (args.profile as string | undefined)?.trim() || "";
+  if (explicitProfile) {
+    if (!/^[A-Za-z0-9._-]+$/.test(explicitProfile)) {
+      process.stderr.write(`Error: invalid --profile '${explicitProfile}' (allowed: A-Z a-z 0-9 . _ -)\n`);
+      process.exit(2);
+    }
+    // Switching profile invalidates the enclosing bridge's identity (its
+    // token/device id belong to TODOFORAI_PROFILE, "" ≡ "default").
+    if (!sameProfile(explicitProfile, process.env.TODOFORAI_PROFILE)) {
+      delete process.env.TODOFORAI_DEVICE_ID;
+      if (process.env.TODOFORAI_TODO_ID || process.env.TODOFORAI_BRIDGE_PORT || process.env.TODOFORAI_USER_ID) {
+        delete process.env.TODOFORAI_API_TOKEN;
+      }
+    }
+    process.env.TODOFORAI_PROFILE = explicitProfile;
+    setExplicitBridgeProfile(explicitProfile);
+  }
+
   // ── resolve API URL (shared by login + normal flow) ──
   const apiUrl = normalizeApiUrl(
     (args["api-url"] as string) || getEnv("API_URL") || DEFAULT_API_URL,
   );
-  const cfgScope = cfg.scope(apiUrl);
+  const cfgScope = cfg.scope(apiUrl, activeProfile(explicitProfile || undefined, apiUrl));
   if (args["user-id"]) {
     const url = new URL(apiUrl);
     const loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname);
@@ -340,8 +359,8 @@ async function main() {
   // A run on a device shared with you carries YOUR token in env — it beats the
   // machine owner's stored credentials.
   let apiKey = (args["api-key"] as string)
-    || runActorToken()
-    || readCredential(apiUrl)
+    || runActorToken(apiUrl)
+    || readCredential(apiUrl, explicitProfile || undefined)
     || getEnv("API_TOKEN")
     || "";
 

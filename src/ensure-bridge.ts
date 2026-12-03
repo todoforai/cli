@@ -5,6 +5,17 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { ApiClient, restBasePath } from "@shared/api";
+import { activeProfile, normalizeApiUrl } from "@shared/credentials";
+
+/** Env for a spawned bridge: drop the enclosing bridge's identity. We pass
+ *  `--profile` explicitly (bridgeProfile), and an inherited TODOFORAI_PROFILE
+ *  may belong to another backend, which the bridge would otherwise apply. */
+export function bridgeEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...base };
+  delete env.TODOFORAI_PROFILE;
+  delete env.TODOFORAI_DEVICE_ID;
+  return env;
+}
 
 const INSTALLER_URL = "https://todofor.ai/bridge";
 // The installer's prefix. An installer in a `curl | sh` pipe can't extend THIS
@@ -53,12 +64,21 @@ function parseApiUrl(apiUrl: string): URL | null {
   }
 }
 
-function bridgeProfile(apiUrl: string): string | null {
+let explicitBridgeProfile: string | undefined;
+
+/** Set by `--profile <name>` so explicit CLI overrides win even over localhost's default "dev". */
+export function setExplicitBridgeProfile(profile: string | undefined): void {
+  explicitBridgeProfile = profile?.trim() || undefined;
+}
+
+export function bridgeProfile(apiUrl: string): string | null {
+  if (explicitBridgeProfile) return explicitBridgeProfile;
   const url = parseApiUrl(apiUrl);
   if (!url) return null;
   if (isLocalHost(url.hostname)) return "dev";
-  if (!url.hostname || url.hostname === "api.todofor.ai") return null;
-  return `api_${url.hostname.replace(/[^a-zA-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")}`;
+  const envProfile = activeProfile(undefined, apiUrl);
+  if (!url.hostname || url.hostname === "api.todofor.ai") return envProfile || null;
+  return envProfile || `api_${url.hostname.replace(/[^a-zA-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "")}`;
 }
 
 function withProfile(args: string[], apiUrl: string): string[] {
@@ -83,29 +103,35 @@ export function bridgeRunArgs(apiUrl: string): string[] {
     return withProfile(args, apiUrl);
   }
 
-  // Production defaults to api.todofor.ai:80 internally.
-  return [];
+  // Production defaults to api.todofor.ai:80 internally, still carrying --profile when active.
+  return withProfile([], apiUrl);
 }
 
 // No --port here: `login --port` is the Noise RPC port (4100 / dev 14100),
 // not the HTTP port bridgeRunArgs carries; the bridge picks it from the host.
-function bridgeLoginArgs(apiUrl: string): string[] {
+export function bridgeLoginArgs(apiUrl: string): string[] {
   const url = parseApiUrl(apiUrl);
   if (!url) return ["login"];
   if (url.hostname && url.hostname !== "api.todofor.ai") return withProfile(["login", "--host", url.hostname], apiUrl);
-  return ["login"];
+  return withProfile(["login"], apiUrl);
 }
 
-function bridgeWhoamiArgs(apiUrl: string): string[] {
+export function bridgeWhoamiArgs(apiUrl: string): string[] {
   return withProfile(["whoami"], apiUrl);
 }
 
 /** Local bridge device id for this apiUrl's profile, or null if not logged in.
- *  Parses `todoforai-bridge whoami` ("Device: <name> (id: <uuid>)"). */
+ *  Prefers TODOFORAI_DEVICE_ID injected by an enclosing bridge PTY for the same
+ *  backend (unless overridden via `--profile`), else parses `todoforai-bridge whoami`. */
 export function bridgeDeviceId(apiUrl: string): string | null {
-  const r = spawnSync(bridgeBin, bridgeWhoamiArgs(apiUrl), { encoding: "utf-8" });
+  const envDev = process.env.TODOFORAI_DEVICE_ID?.trim();
+  const envUrl = process.env.TODOFORAI_API_URL?.trim();
+  if (envDev && !explicitBridgeProfile && (!envUrl || normalizeApiUrl(envUrl) === normalizeApiUrl(apiUrl))) {
+    return envDev;
+  }
+  const r = spawnSync(bridgeBin, bridgeWhoamiArgs(apiUrl), { encoding: "utf-8", env: bridgeEnv() });
   if (r.status !== 0) return null;
-  const m = (r.stdout || "").match(/^Device:.*\(id:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/im);
+  const m = (r.stdout || "").match(/^Device:.*\(id:\s*([0-9a-zA-Z_.-]+)\)/im);
   return m ? m[1] : null;
 }
 
@@ -128,12 +154,12 @@ async function enrollBridgeWithApiKey(apiUrl: string, apiKey: string): Promise<b
     return false;
   }
   const login = spawnSync(bridgeBin, [...bridgeLoginArgs(apiUrl), "--token", token],
-    { stdio: ["ignore", "ignore", "inherit"], timeout: 30_000, killSignal: "SIGKILL" });
+    { stdio: ["ignore", "ignore", "inherit"], timeout: 30_000, killSignal: "SIGKILL", env: bridgeEnv() });
   return login.status === 0;
 }
 
 export function ensureBridgeCredentials(apiUrl: string, opts: { interactive?: boolean } = {}): boolean {
-  const whoami = spawnSync(bridgeBin, bridgeWhoamiArgs(apiUrl), { stdio: "ignore" });
+  const whoami = spawnSync(bridgeBin, bridgeWhoamiArgs(apiUrl), { stdio: "ignore", env: bridgeEnv() });
   if (whoami.status === 0) return true;
   // stdio is a protocol channel for some callers (ACP) — never run the interactive login there.
   if (opts.interactive === false) {
@@ -144,7 +170,7 @@ export function ensureBridgeCredentials(apiUrl: string, opts: { interactive?: bo
   // Do not hide the bridge's first-run device-login URL in bridge.log. Run the
   // login subcommand in the foreground once, then spawn the daemon detached.
   console.error("\x1b[2mBridge credentials not found. Starting `todoforai-bridge login`...\x1b[0m");
-  const login = spawnSync(bridgeBin, bridgeLoginArgs(apiUrl), { stdio: "inherit" });
+  const login = spawnSync(bridgeBin, bridgeLoginArgs(apiUrl), { stdio: "inherit", env: bridgeEnv() });
   return login.status === 0;
 }
 
@@ -178,7 +204,7 @@ export async function ensureBridgeRunning(apiUrl: string, apiKey: string, opts: 
     return false;
   }
 
-  const hasCreds = spawnSync(bridgeBin, bridgeWhoamiArgs(apiUrl), { stdio: "ignore" }).status === 0
+  const hasCreds = spawnSync(bridgeBin, bridgeWhoamiArgs(apiUrl), { stdio: "ignore", env: bridgeEnv() }).status === 0
     || (await enrollBridgeWithApiKey(apiUrl, apiKey))
     || ensureBridgeCredentials(apiUrl, opts);
   if (!hasCreds) {
@@ -204,6 +230,7 @@ export async function ensureBridgeRunning(apiUrl: string, apiKey: string, opts: 
   const child = spawn(bridgeBin, bridgeRunArgs(apiUrl), {
     detached: true,
     stdio: ["ignore", out, out],
+    env: bridgeEnv(),
   });
   child.on("error", (err) => {
     console.error(`\x1b[33mFailed to start bridge: ${err.message}\x1b[0m`);

@@ -121,10 +121,11 @@ export class ConfigStore {
     } catch {}
   }
 
-  /** Get (creating if missing) the per-apiUrl scope. */
-  scope(apiUrl: string): ScopedConfig {
-    if (!this.data.per_api_url[apiUrl]) this.data.per_api_url[apiUrl] = defaultScope();
-    return new ScopedConfig(this, apiUrl);
+  /** Get (creating if missing) the per-apiUrl (and optional non-default profile) scope. */
+  scope(apiUrl: string, profile?: string): ScopedConfig {
+    const key = profile && profile !== "default" ? `${apiUrl}#${profile}` : apiUrl;
+    if (!this.data.per_api_url[key]) this.data.per_api_url[key] = defaultScope();
+    return new ScopedConfig(this, key);
   }
 
   addToHistory(input: string): void {

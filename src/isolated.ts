@@ -10,7 +10,7 @@
 
 import { spawn, type ChildProcess } from "child_process";
 import { restBasePath } from "@shared/api";
-import { bridgeBinary, bridgeRunArgs, ensureBridgeCredentials, hasBridge } from "./ensure-bridge";
+import { bridgeBinary, bridgeEnv, bridgeRunArgs, ensureBridgeCredentials, hasBridge } from "./ensure-bridge";
 
 export interface MayflySession {
   child: ChildProcess;
@@ -64,7 +64,7 @@ export async function spawnMayflyBridge(
   // shell that inherits from it) the very credential this whole exchange exists
   // to keep out. Drop every alias getEnv() would read — see args.ts — plus the
   // variable an older bridge used for the same job.
-  const env = { ...process.env };
+  const env = bridgeEnv();
   if (sessionToken) {
     for (const n of ["API_TOKEN", "MAYFLY_API_KEY"])
       for (const p of ["TODOFORAI_", "TODO4AI_"]) delete env[p + n];

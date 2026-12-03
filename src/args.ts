@@ -64,6 +64,7 @@ Options:
   --model <model>                 Model for this todo only (see 'models')
   --api-url <url>
   --api-key <key>
+  --profile <name>                Credential profile (matches todoforai-bridge --profile / TODOFORAI_PROFILE)
   --user-id <id>                  Admin HTTP impersonation; requires --no-watch
   --inspect, -i <todo-id>[@<slice>]  Read chat log; slices: -3:, :1, 5:10, 7
   --template, -t <id> ["prompt"]   Same as start; prompt overrides template task
@@ -183,6 +184,7 @@ export function parseCliArgs() {
       "list-models": { type: "boolean", default: false },
       "api-url": { type: "string" },
       "api-key": { type: "string" },
+      profile: { type: "string" },
       "user-id": { type: "string" },
       inspect: { type: "string", short: "i" },
       template: { type: "string", short: "t" },
