@@ -89,6 +89,15 @@ tfa-cli notify --to anna@x.com "Review?" "PR is ready" --href /t/<todo-id>   # n
 
 `notify` goes to your own user by default. `--to <email>` reaches one member of the current project (`--project <id>`, `$TODOFORAI_PROJECT_ID` or the default project); non-members are refused (404). It is shown as from you (or your agent). There is no broadcast / "all members" flag, so loop over `project members` to reach the whole team. `--subject` sets the dedupe key (the same text is delivered once), `--href` must be an in-app path. Caps: 10 new notes/day to yourself, 20/day to teammates.
 
+```bash
+tfa-cli chat list                        # team chats, unread counts
+tfa-cli chat read sales --unread         # a chat by name or id
+tfa-cli chat send "#daily-reports" < report.md
+tfa-cli chat send bence@x.com "Acme accepted 🎉"   # DM a teammate
+```
+
+`chat` is the team messenger. From an agent's shell a message shows as written by that agent for you (AI badge on your picture); at most 20 such messages an hour per chat.
+
 ### Cloud machine size
 
 ```bash

@@ -50,6 +50,7 @@ Examples:
   tfa-cli inbox [needs-you|messages|activity] [--unread]  # Read the notification feed (the bell)
   tfa-cli inbox seen [tab]              # Mark notifications read
   tfa-cli notify [--to <email>] "Title" "message" [--href /t/<id>] [--url <link>]  # Note to your own user, or --to a project member (Messages tab + phone push)
+  tfa-cli chat list | read <chat> [--unread] | send <chat|email> "text"  # Team messenger: chats with teammates and agents
   tfa-cli claim mint --seed <projectId> [--emails a@x,b@y] [--ttl <sec>]  # Mint /claim/<token> links for a project you own
   tfa-cli next [--direction "<text>"]  # Analyzer growth recommendation cards
   tfa-cli import [claude|codex|<file>...] [--dry-run]  # Import Claude Code / Codex sessions as todos
@@ -167,7 +168,7 @@ const WORD_FLAGS: Record<string, string> = {
   config: "show-config",
 };
 // Subcommands that print their own help; anywhere else a second positional is data.
-const HELP_SUBCOMMANDS = ["audit", "agent", "todo", "project", "brand", "device", "connections", "machine", "list", "ls", "status", "show", "open", "inbox", "notify", "import", "notes", "workflow", "changelog"];
+const HELP_SUBCOMMANDS = ["audit", "agent", "todo", "project", "brand", "device", "connections", "machine", "list", "ls", "status", "show", "open", "inbox", "notify", "chat", "import", "notes", "workflow", "changelog"];
 
 export function parseCliArgs() {
   const { values, positionals } = parseArgs({
