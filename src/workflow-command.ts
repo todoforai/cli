@@ -85,7 +85,8 @@ const on = (t: any): string => {
   }
 };
 const script = (s: any): string =>
-  s.kind === "ai" ? `ai "${s.prompt.split("\n")[0].slice(0, 80)}"` : s.kind === "shell" ? `shell "${s.cmd.split("\n")[0].slice(0, 80)}" on ${s.machine}` : String(s.kind ?? "unknown");
+  s.kind === "ai" ? `ai "${s.prompt.split("\n")[0].slice(0, 80)}"` : s.kind === "shell" ? `shell "${s.cmd.split("\n")[0].slice(0, 80)}" on ${s.machine}`
+  : s.kind === "classify" ? `classify "${s.ask.slice(0, 80)}" → ${Object.keys(s.choices).join(" | ")}${s.set ? ` (sets ${s.set})` : ""}` : String(s.kind ?? "unknown");
 
 /** A workflow as text: each node (⚡ waits, ▶ runs) with the lines out of it. */
 export function workflowText(w: any, names: (id: string) => string | undefined = () => undefined): string {

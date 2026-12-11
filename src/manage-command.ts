@@ -43,6 +43,7 @@ Fields (PUT /todos/{id}):
   agent            its default agent (the model, instructions and tools come with it): an agent
                    name or id as \`tfa-cli agent list\` shows them (alias: agentSettingsId)
   public           true|false — refused from an agent shell (isPublic)
+  priority         high|medium|low: how urgent it is (high = Urgent)
   kind             task|info — promote an ⓘ info row to a task (or back)
   section          one of its group's sections (project groups set <slug> sections=…); "" takes it out
   state            one of the project's own states (project states); also sets its base status; "" clears
