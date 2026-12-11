@@ -40,7 +40,8 @@ Fields (PUT /todos/{id}):
   star             true|false (starredAt now / 0)
   schedule         when its queued first message runs: "YYYY-MM-DD HH:MM" (local), +30m/+2h/+1d,
                    unix ms; now (= start-now, also 0) runs it; none|draft parks it unstarted
-  agent            agentSettingsId (alias: agentSettingsId)
+  agent            its default agent (the model, instructions and tools come with it): an agent
+                   name or id as \`tfa-cli agent list\` shows them (alias: agentSettingsId)
   public           true|false — refused from an agent shell (isPublic)
   kind             task|info — promote an ⓘ info row to a task (or back)
   section          one of its group's sections (project groups set <slug> sections=…); "" takes it out
@@ -194,6 +195,7 @@ export async function startNow(api: ApiClient, todoId: string) {
   await api.updateAndStart(todoId, todo.agentSettings || await api.getAgentSettings(todo.agentSettingsId));
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_PROJECT = "No project — pass --project <id> or set TODOFORAI_PROJECT_ID";
 
 /** A member email → their user id, among the members of the todo's project. */
@@ -304,6 +306,12 @@ export async function todoCommand(api: ApiClient, positionals: string[], args: R
   }
   if ("startDate" in updates) [updates.startDate, updates.startTimed] = parseMoment(updates.startDate, "start");
   if ("endDate" in updates) [updates.endDate, updates.endTimed] = parseMoment(updates.endDate, "deadline");
+  if ("agentSettingsId" in updates) {
+    // The raw text: parseAssignment JSON-parses values, so a numeric-looking name would arrive as a number.
+    const raw = rest.find((a) => /^(agent|agentSettingsId)=/.test(a))?.split("=").slice(1).join("=").trim();
+    if (!raw) fail("agent needs an agent name or id (tfa-cli agent list)");
+    updates.agentSettingsId = UUID_RE.test(raw) ? raw : getItemId(resolveAgent(await api.listAgentSettings(), raw));
+  }
   if (updates.parentTodoId) updates.parentTodoId = await api.resolveTodoId(String(updates.parentTodoId));
   if (typeof updates.assigneeId === "string" && updates.assigneeId.includes("@")) updates.assigneeId = await memberIdByEmail(api, todoId, updates.assigneeId);
   const now = "scheduledTimestamp" in updates && (updates.scheduledTimestamp = parseSchedule(updates.scheduledTimestamp)) === "now";
