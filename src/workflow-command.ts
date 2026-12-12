@@ -55,6 +55,9 @@ JSON shape (what get --json prints):
 Common 1-step patterns (standing automations, crons, watches, RSS feeds and group feeds are all workflows):
   • Act on each item (AI run): connect the trigger to a { "id": "work", "kind": "run", "title": "…", "script": { "kind": "ai", "prompt": "…" } } node.
   • File into a board group: set top-level "group": "<slug>"; a lone trigger files an unstarted draft, or connect it to a shell/AI step (use $TFA_OUTCOME to branch).
+  • Have what comes in got ready: a lone starter with "agent": "<agentId>" (tfa-cli agent list). What is
+    to do is prepared by that agent; a call that decides for you, costs money or cannot be undone waits
+    for your approval. No "agent": the item stays a draft.
   • Wake a todo on each fire (no new run): a lone trigger with "todo": "<todoId>", e.g.
     { "id": "start", "kind": "trigger", "title": "Every Monday 08:00", "todo": "<todoId>", "description": "Weekly check: …",
       "on": { "kind": "time", "expr": "mon@8:00" } }   (time, watch or webhook; no lines; the description is the message)
