@@ -33,12 +33,14 @@ todoforai-cli list [flags] — todos of a project, newest first (lastActivityAt)
 
 Scope:  yours only (todos you opened or wrote in) → --contributor all = every member's
         open only (hides DONE, ARCHIVED, DELETED)  → -A / --all = closed too
-Output: STATUS  YYYY-MM-DD HH:MM  <todoId>  <first line of content>
+Output: STATUS  YYYY-MM-DD HH:MM  <todoId>  [marks] <title>
+        marks: high / low (priority), due <date>, in (came in by itself: mail, a message), info
         --json → { items: [{ id, status, content, lastActivityAt, createdAt, contributorIds, … }], nextCursor }
 
 Filters (all combinable):
   -s, --status <S,S2>    exact statuses, union (closed ones included); OPEN = any non-closed
       --state <slug,…>   the project's own states (tfa-cli project states), union
+      --priority <p,…>   high | medium | low, union (unset counts as medium)
       --search <text>    content/status substring (backend)
       --contributor <u>  id or email, comma = any; "all" = no filter (default: you)
       --since/--until <t> window on the sort field: epoch ms | YYYY-MM-DD | ISO | 12h / 3d (ago)
@@ -154,6 +156,7 @@ export async function listTodosCommand(
       node:       { type: "string" },
       status:     { type: "string",  short: "s" },
       state:      { type: "string" },
+      priority:   { type: "string" },
       all:        { type: "boolean", short: "A", default: false },
       project:    { type: "string" },
       json:       { type: "boolean", default: false },
@@ -204,6 +207,9 @@ export async function listTodosCommand(
   const wantOpen = !!requested?.some(s => s === "OPEN");
   const wanted = requested ? new Set(requested.filter(s => VALID_STATUS.has(s))) : null;
   const wantedStates = values.state ? new Set(String(values.state).split(",").map(s => s.trim()).filter(Boolean)) : null;
+  const wantedPriorities = values.priority ? new Set(String(values.priority).split(",").map(s => s.trim().toLowerCase()).filter(Boolean)) : null;
+  const badPriorities = [...(wantedPriorities ?? [])].filter(p => !["high", "medium", "low"].includes(p));
+  if (badPriorities.length) { process.stderr.write(`${RED}Error: unknown priority ${badPriorities.map(p => `'${p}'`).join(", ")} (high, medium, low)${RESET}\n`); process.exit(2); }
   const includeClosed = !!values.all || (!!wanted && wanted.size > 0) || !!wantedStates;
   // A state shows only while the todo is on its base status (an older slug can linger in storage).
   const stateDefs: { slug: string; name: string; base: string }[] = await api.listTodoStates(projectId).catch(() => []);
@@ -241,6 +247,7 @@ export async function listTodosCommand(
       if (!includeClosed && CLOSED.has(status)) continue;
       if (!matchesRequestedStatus(t, requested, wanted, wantOpen)) continue;
       if (wantedStates && !wantedStates.has(shownState(t)?.slug ?? "")) continue;
+      if (wantedPriorities && !wantedPriorities.has(t.priority ?? "medium")) continue;
       rows.push(t);
       if (rows.length >= limit) break;
     }
@@ -281,8 +288,9 @@ export async function listTodosCommand(
     const status = label(t);
     const sc = STATUS_COLOR[String(t.status).toUpperCase()] || DIM;
     const ts = new Date(rowTime(t, sort)).toISOString().slice(0, 16).replace("T", " ");
-    const title = String(t.content ?? "").split("\n")[0].slice(0, 100);
-    process.stdout.write(`${sc}${status.padEnd(statusW)}${RESET}  ${DIM}${ts}${RESET}  ${t.id}  ${title}\n`);
+    const title = String(t.title || t.content || "").split("\n")[0].slice(0, 100);
+    const marks = [t.priority !== "medium" && t.priority, t.endDate && `due ${new Date(t.endDate).toISOString().slice(0, 10)}`, t.source && "in", t.kind === "info" && "info"].filter(Boolean).join(", ");
+    process.stdout.write(`${sc}${status.padEnd(statusW)}${RESET}  ${DIM}${ts}${RESET}  ${t.id}  ${marks ? `[${marks}] ` : ""}${title}\n`);
   }
   process.stderr.write(`${DIM}${visible.length} todo(s)${scopeHint}${RESET}\n`);
   if (nextCursor !== undefined) process.stderr.write(`${DIM}Next cursor: ${nextCursor} (re-run with the same filters plus --cursor ${nextCursor})${RESET}\n`);
