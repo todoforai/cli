@@ -27,6 +27,10 @@ const CLOSED = new Set<string>(CLOSED_STATUSES);
 const VALID_STATUS = new Set<string>(Object.values(TodoStatus));
 const isOpen = (s: string) => !CLOSED.has(s);
 
+/** The caller's own lists as people write them: `tod-1a2b3c4d@urgent` → `tod@urgent`. */
+const shownLists = (groupTags: string[] | undefined, me?: string) =>
+  me ? (groupTags ?? []).filter(e => e.split("@")[0].endsWith(`-${me.slice(0, 8)}`)).map(e => e.replace(`-${me.slice(0, 8)}`, "")) : [];
+
 export function printListTodosHelp() {
   process.stderr.write(`
 todoforai-cli list [flags] — todos of a project, newest first (lastActivityAt)
@@ -34,13 +38,15 @@ todoforai-cli list [flags] — todos of a project, newest first (lastActivityAt)
 Scope:  yours only (todos you opened or wrote in) → --contributor all = every member's
         open only (hides DONE, ARCHIVED, DELETED)  → -A / --all = closed too
 Output: STATUS  YYYY-MM-DD HH:MM  <todoId>  [marks] <title>
-        marks: high / low (priority), due <date>, in (came in by itself: mail, a message), info
+        marks: high / low (priority), due <date>, in (came in by itself: mail, a message), info,
+               the lists it is on (todo, tod@urgent, …)
         --json → { items: [{ id, status, content, lastActivityAt, createdAt, contributorIds, … }], nextCursor }
 
 Filters (all combinable):
   -s, --status <S,S2>    exact statuses, union (closed ones included); OPEN = any non-closed
       --state <slug,…>   the project's own states (tfa-cli project states), union
       --priority <p,…>   high | medium | low, union (unset counts as medium)
+      --in <list>        on one of your lists: todo | tod | tod@urgent|normal|info|useless (any contributor)
       --search <text>    content/status substring (backend)
       --contributor <u>  id or email, comma = any; "all" = no filter (default: you)
       --since/--until <t> window on the sort field: epoch ms | YYYY-MM-DD | ISO | 12h / 3d (ago)
@@ -157,6 +163,7 @@ export async function listTodosCommand(
       status:     { type: "string",  short: "s" },
       state:      { type: "string" },
       priority:   { type: "string" },
+      in:         { type: "string" },
       all:        { type: "boolean", short: "A", default: false },
       project:    { type: "string" },
       json:       { type: "boolean", default: false },
@@ -192,10 +199,8 @@ export async function listTodosCommand(
     : undefined;
   let mineOnly = false;
   // A workflow's runs are everyone's: most were started by a trigger, not opened by anyone.
-  if (!contributorIds && !everyone && !values.workflow && resolveUserId) {
-    const me = await resolveUserId();
-    if (me) { contributorIds = [me]; mineOnly = true; }
-  }
+  const me = await resolveUserId?.();
+  if (!contributorIds && !everyone && !values.workflow && !values.in && me) { contributorIds = [me]; mineOnly = true; }
 
   // Parse --status. "OPEN" is a pseudo-status meaning "any non-closed". Unknown
   // statuses fall back to OPEN (so a typo/legacy value shows the open list, not nothing).
@@ -230,6 +235,7 @@ export async function listTodosCommand(
     const requestLimit = Math.min(pageSize, limit - rows.length);
     const page = toItemsPage(await api.listTodos(projectId, {
       limit: requestLimit, cursor, search, since, contributorIds, ...run,
+      ...(values.in && { list: String(values.in) }),
       // Server-side open-only filter; the loop below re-checks for older backends.
       ...(!includeClosed && { excludeClosed: true }),
       ...(sort !== "activity" && { sort }),
@@ -289,7 +295,7 @@ export async function listTodosCommand(
     const sc = STATUS_COLOR[String(t.status).toUpperCase()] || DIM;
     const ts = new Date(rowTime(t, sort)).toISOString().slice(0, 16).replace("T", " ");
     const title = String(t.title || t.content || "").split("\n")[0].slice(0, 100);
-    const marks = [t.priority !== "medium" && t.priority, t.endDate && `due ${new Date(t.endDate).toISOString().slice(0, 10)}`, t.source && "in", t.kind === "info" && "info"].filter(Boolean).join(", ");
+    const marks = [t.priority !== "medium" && t.priority, t.endDate && `due ${new Date(t.endDate).toISOString().slice(0, 10)}`, t.source && "in", t.kind === "info" && "info", ...shownLists(t.groupTags, me)].filter(Boolean).join(", ");
     process.stdout.write(`${sc}${status.padEnd(statusW)}${RESET}  ${DIM}${ts}${RESET}  ${t.id}  ${marks ? `[${marks}] ` : ""}${title}\n`);
   }
   process.stderr.write(`${DIM}${visible.length} todo(s)${scopeHint}${RESET}\n`);

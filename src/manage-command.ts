@@ -19,6 +19,11 @@ tfa-cli todo — edit a todo's fields
 
 Usage:
   tfa-cli todo set <todo-id|-> <field=value>…   Update fields ("-" = $TODOFORAI_TODO_ID)
+  tfa-cli todo file <todo-id|-> <list>          Show it on one of your two lists too: todo (your own: what you
+                                                asked for or work on) or tod@urgent|normal|info|useless (what
+                                                Tod filed for you; again = it moves to that section). Its group
+                                                and who sees it stay
+  tfa-cli todo unfile <todo-id|-> <todo|tod>    Take it off that list (the todo stays)
   tfa-cli todo comment <todo-id|-> "text"       Comment on it: why it's on the board, where it
                                                 stands (whoever sees the todo reads it, the agent never does)
   tfa-cli todo comments <todo-id|->             List its comments
@@ -254,6 +259,14 @@ export async function todoCommand(api: ApiClient, positionals: string[], args: R
     if (!args.rm && !html.trim()) fail("Empty HTML (use --rm to remove it)");
     await api.setRowHtml(todoId, html);
     process.stderr.write(`${GREEN}✅ ${todoId} row HTML ${args.rm ? "removed" : `set (${html.length} chars)`}${RESET}\n`);
+    return;
+  }
+  if (sub === "file" || sub === "unfile") {
+    const [list, section] = (rest[0] ?? "").split("@");
+    if (!todoId || !list || (sub === "unfile" && section !== undefined)) fail(`Usage: tfa-cli todo ${sub} <todo-id|-> ${sub === "file" ? "<todo | tod@urgent|normal|info|useless>" : "<todo|tod>"}`);
+    await (sub === "file" ? api.setTodoList(todoId, list, section) : api.removeTodoList(todoId, list));
+    process.stderr.write(`${GREEN}✅ ${todoId} ${sub === "file" ? `is on ${rest[0]}` : `is off ${list}`}${RESET}
+`);
     return;
   }
   if (sub === "comments") {
