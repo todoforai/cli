@@ -295,7 +295,7 @@ export async function listTodosCommand(
     const sc = STATUS_COLOR[String(t.status).toUpperCase()] || DIM;
     const ts = new Date(rowTime(t, sort)).toISOString().slice(0, 16).replace("T", " ");
     const title = String(t.title || t.content || "").split("\n")[0].slice(0, 100);
-    const marks = [t.priority !== "medium" && t.priority, t.endDate && `due ${new Date(t.endDate).toISOString().slice(0, 10)}`, t.source && "in", t.kind === "info" && "info", ...shownLists(t.groupTags, me)].filter(Boolean).join(", ");
+    const marks = [t.priority !== "medium" && t.priority, t.endDate && `due ${(t.endTimed ? new Date(t.endDate).toLocaleDateString("sv-SE") : new Date(t.endDate).toISOString().slice(0, 10))}`, t.source && "in", t.kind === "info" && "info", ...shownLists(t.groupTags, me)].filter(Boolean).join(", ");
     process.stdout.write(`${sc}${status.padEnd(statusW)}${RESET}  ${DIM}${ts}${RESET}  ${t.id}  ${marks ? `[${marks}] ` : ""}${title}\n`);
   }
   process.stderr.write(`${DIM}${visible.length} todo(s)${scopeHint}${RESET}\n`);

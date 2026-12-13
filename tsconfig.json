@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "types": ["bun-types"],
     "paths": {
+      "@shared/credentials": ["../packages/shared-credentials/src/index.ts"],
       "@shared/fbe": ["../packages/shared-fbe/src/index.ts"],
       "@shared/fbe/*": ["../packages/shared-fbe/src/*"]
     },

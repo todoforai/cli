@@ -48,7 +48,7 @@ Fields (PUT /todos/{id}):
   agent            its default agent (the model, instructions and tools come with it): an agent
                    name or id as \`tfa-cli agent list\` shows them (alias: agentSettingsId)
   public           true|false — refused from an agent shell (isPublic)
-  priority         high|medium|low: how urgent it is (high = Urgent)
+  priority         high|medium|low: feed priority; for Assistant Urgent use todo file <id> tod@urgent
   kind             task|info — promote an ⓘ info row to a task (or back)
   section          one of its group's sections (project groups set <slug> sections=…); "" takes it out
   state            one of the project's own states (project states); also sets its base status; "" clears
@@ -262,8 +262,8 @@ export async function todoCommand(api: ApiClient, positionals: string[], args: R
     return;
   }
   if (sub === "file" || sub === "unfile") {
-    const [list, section] = (rest[0] ?? "").split("@");
-    if (!todoId || !list || (sub === "unfile" && section !== undefined)) fail(`Usage: tfa-cli todo ${sub} <todo-id|-> ${sub === "file" ? "<todo | tod@urgent|normal|info|useless>" : "<todo|tod>"}`);
+    const [list, section, extra] = (rest[0] ?? "").split("@");
+    if (!todoId || !list || rest.length !== 1 || extra !== undefined || section === "" || (sub === "unfile" && section !== undefined)) fail(`Usage: tfa-cli todo ${sub} <todo-id|-> ${sub === "file" ? "<todo | tod@urgent|normal|info|useless>" : "<todo|tod>"}`);
     await (sub === "file" ? api.setTodoList(todoId, list, section) : api.removeTodoList(todoId, list));
     process.stderr.write(`${GREEN}✅ ${todoId} ${sub === "file" ? `is on ${rest[0]}` : `is off ${list}`}${RESET}
 `);
