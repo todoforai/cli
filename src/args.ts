@@ -30,7 +30,7 @@ Examples:
   tfa-cli models [filter]               # Available models
   tfa-cli agent list|get|update|create …        # Agents (update <agent> model=…)
   tfa-cli todo set <todo-id|-> title=… group=… star=true   # Edit a todo's fields
-  tfa-cli todo html <todo-id|-> [file|-] [--rm]  # Live HTML in the todo's board row + atop its chat (read/set/remove)
+  tfa-cli todo html <todo-id|-> [file|-] [--rm]  # Live HTML in the todo's board row (read/set/remove)
   tfa-cli project list|set|settings|groups|default|agent … # Projects; edit the current one
   tfa-cli notes [query] | get|append|edit|new|rm <title> …  # The project's Notes (board note cards), by fuzzy title
   tfa-cli workflow [query] | get|set|on|off|rm …  # Workflows: trigger + run nodes, lines (tfa-cli workflow --help)

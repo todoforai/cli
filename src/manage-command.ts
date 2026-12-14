@@ -65,13 +65,13 @@ Fields (PUT /todos/{id}):
                    Edit a SCHEDULED (not yet run) message: content, schedule (unix ms;
                    0 = run now). Runs with the todo's own agent.
 
-Row HTML (todo html): a bare HTML fragment drawn live INSIDE the todo's board row, under its title
-  (and pinned under the title bar of its open chat, there full chat width) —
+Row HTML (todo html): a bare HTML fragment drawn live INSIDE the todo's board row, under its title —
   the tfa-show --bare harness: theme tokens, styled bare <button>/<input>, todo.exec/chat.
   Space: the row's width (~300-360px on desktop, full width on a phone) minus a 34px left indent,
   at most 160px tall (clipped below); transparent on the row. Keep it to one line of chips/buttons,
   a progress bar, a mini stat. todo.chat posts into THAT todo (starts a run with its agent).
-  Read it back (no file) and rewrite it to update; it stays until replaced or removed.
+  Read it back (no file) and rewrite it to update; it stays until replaced, removed, or the user's
+  next message in the todo (that clears it: the question was about the turn before).
 
 Examples:
   tfa-cli todo set - title="Ship v2 landing" group=marketing
