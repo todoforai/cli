@@ -56,7 +56,7 @@ jobs:
         ./release/todoforai-cli-linux-x64 --version | grep -qx "${TAG#v}"
         ls -la release
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: cli-binaries
         path: release/
@@ -89,7 +89,7 @@ jobs:
         & $signtool verify /pa $exe
         if ($LASTEXITCODE -ne 0) { Write-Error "exe is not signed"; exit 1 }
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: cli-windows-signed
         path: release/todoforai-cli-windows-x64.exe
