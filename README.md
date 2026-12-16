@@ -1,5 +1,9 @@
 # TODOforAI CLI (`tfa-cli`)
 
+[![npm version](https://img.shields.io/npm/v/@todoforai/cli)](https://www.npmjs.com/package/@todoforai/cli)
+[![npm downloads](https://img.shields.io/npm/dm/@todoforai/cli)](https://www.npmjs.com/package/@todoforai/cli)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Create and manage [TODOforAI](https://todofor.ai) tasks from your terminal.
 
 ## Install and run
@@ -182,6 +186,10 @@ No global install needed — `"command": "npx", "args": ["-y", "@todoforai/cli",
 --reset-config                  Reset config file
 --help, -h                      Show this help
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and pull-request guidelines, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations. For security reports, see [SECURITY.md](SECURITY.md).
 
 ## License
 
