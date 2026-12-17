@@ -27,9 +27,9 @@ const CLOSED = new Set<string>(CLOSED_STATUSES);
 const VALID_STATUS = new Set<string>(Object.values(TodoStatus));
 const isOpen = (s: string) => !CLOSED.has(s);
 
-/** The caller's own lists as people write them: `tod-1a2b3c4d@urgent` → `tod@urgent`. */
+/** The caller's Tod's list section as people write it: `tod-1a2b3c4d@urgent` → `tod@urgent`. */
 const shownLists = (groupTags: string[] | undefined, me?: string) =>
-  me ? (groupTags ?? []).filter(e => e.split("@")[0].endsWith(`-${me.slice(0, 8)}`)).map(e => e.replace(`-${me.slice(0, 8)}`, "")) : [];
+  me ? (groupTags ?? []).filter(e => e.startsWith(`tod-${me.slice(0, 8)}@`)).map(e => e.replace(`-${me.slice(0, 8)}`, "")) : [];
 
 export function printListTodosHelp() {
   process.stderr.write(`
@@ -39,14 +39,14 @@ Scope:  yours only (todos you opened or wrote in) → --contributor all = every 
         open only (hides DONE, ARCHIVED, DELETED)  → -A / --all = closed too
 Output: STATUS  YYYY-MM-DD HH:MM  <todoId>  [marks] <title>
         marks: high / low (priority), due <date>, in (came in by itself: mail, a message), info,
-               the lists it is on (todo, tod@urgent, …)
+               the Tod's list section it is in (tod@urgent, …)
         --json → { items: [{ id, status, content, lastActivityAt, createdAt, contributorIds, … }], nextCursor }
 
 Filters (all combinable):
   -s, --status <S,S2>    exact statuses, union (closed ones included); OPEN = any non-closed
       --state <slug,…>   the project's own states (tfa-cli project states), union
       --priority <p,…>   high | medium | low, union (unset counts as medium)
-      --in <list>        on one of your lists: todo | tod | tod@urgent|normal|info|useless (any contributor)
+      --in <list>        on Tod's list: tod | tod@urgent|normal|info|useless (any contributor)
       --search <text>    content/status substring (backend)
       --contributor <u>  id or email, comma = any; "all" = no filter (default: you)
       --since/--until <t> window on the sort field: epoch ms | YYYY-MM-DD | ISO | 12h / 3d (ago)
