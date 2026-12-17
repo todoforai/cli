@@ -99,7 +99,6 @@ Usage:
                                                     (isPublic refused from an agent shell)
   tfa-cli project default                          Make it the project you land on at /
   tfa-cli project agent <agent>                    Default agent for new todos in this project
-  tfa-cli project settings <field=value>…          Project settings (PUT /settings/projects/{id})
   tfa-cli project groups                           List todo groups
   tfa-cli project groups set <slug> <field=value>… Create/update a group: name description pinned archived order
                                                    sections="Urgent,To pay,Later" (its piles, in order; "" = none)
@@ -394,13 +393,6 @@ export async function projectCommand(api: ApiClient, positionals: string[], args
     const agent = resolveAgent(await api.listAgentSettings(), rest[0]);
     await api.setProjectDefaultAgent(projectId, getItemId(agent));
     process.stderr.write(`${GREEN}✅ default agent for ${projectId}: ${getDisplayName(agent)}${RESET}\n`);
-    return;
-  }
-  if (sub === "settings") {
-    if (!rest.length) fail("Usage: tfa-cli project settings <field=value>…");
-    const settings = parseAssignments(rest);
-    await api.updateProjectSettings(projectId, settings);
-    process.stderr.write(`${GREEN}✅ project settings updated: ${Object.keys(settings).join(", ")}${RESET}\n`);
     return;
   }
   if (sub === "groups") {

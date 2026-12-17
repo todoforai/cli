@@ -32,6 +32,10 @@ Fields map directly to agent settings; values are parsed as JSON when possible
   autoCompaction  true | false — automatic context compaction (default true)
   contextLimit    tokens compaction is measured against (0 = auto from model, max 200K)
   name            agent display name
+  systemMessageMode  default_coder | custom_w_tools | raw (raw = only this agent's own prompt and documents)
+  memoryEnabled   true | false (null = inherit global)
+  Also: modelFamily, judgeSysmsg, permissions, contextDocuments, searchOn/searchOff, knowledgeOn/knowledgeOff,
+  toolDetail, color, icon. A field the server did not store is reported and the exit code is 1.
 
 Examples:
   tfa-cli agent update <agent> model=claude
@@ -65,6 +69,18 @@ export function parseAssignment(arg: string, aliases: Record<string, string> = {
 
 export function parseAssignments(args: string[], aliases: Record<string, string> = {}): Record<string, any> {
   return Object.fromEntries(args.map((a) => parseAssignment(a, aliases)));
+}
+
+/** Fields sent with a value that the saved settings don't carry: the server ignored them (unknown or not writable). */
+export function dropped(sent: Record<string, any>, saved: any): string[] {
+  return Object.keys(sent).filter((k) => sent[k] !== null && saved?.[k] === undefined);
+}
+
+function reportDropped(sent: Record<string, any>, saved: any) {
+  const lost = dropped(sent, saved);
+  if (!lost.length) return;
+  process.stderr.write(`${RED}Not stored: ${lost.join(", ")} (unknown or not writable field; see tfa-cli agent --help)${RESET}\n`);
+  process.exitCode = 1;
 }
 
 /** Resolve an agent by exact id, exact name, prefix, word-boundary, then substring. */
@@ -113,17 +129,18 @@ export async function agentCommand(
     const agent = resolveAgent(agents, query);
     const id = getItemId(agent);
     const updated = await api.updateAgentSettings(id, id, updates);
-    if (args.json) { console.log(JSON.stringify(updated, null, 2)); return; }
-    const summary = Object.keys(updates).map((k) => `${k}=${JSON.stringify((updated as any)[k])}`).join(" ");
-    process.stderr.write(`${GREEN}✅ ${getDisplayName(agent)} updated: ${summary}${RESET}\n`);
+    if (args.json) console.log(JSON.stringify(updated, null, 2));
+    else process.stderr.write(`${GREEN}✅ ${getDisplayName(agent)} updated: ${Object.keys(updates).filter((k) => !dropped(updates, updated).includes(k)).map((k) => `${k}=${JSON.stringify((updated as any)[k])}`).join(" ")}${RESET}\n`);
+    reportDropped(updates, updated);
     return;
   }
 
   if (sub === "global") {
     const updates = parseAssignments(positionals.slice(2), FIELD_ALIASES);
     const global = Object.keys(updates).length ? await api.updateGlobalAgentSettings(updates) : await api.getGlobalAgentSettings();
-    if (args.json) { console.log(JSON.stringify(global, null, 2)); return; }
-    for (const [k, v] of Object.entries(global)) process.stderr.write(`  ${DIM}${k}:${RESET} ${typeof v === "string" ? v : JSON.stringify(v)}\n`);
+    if (args.json) console.log(JSON.stringify(global, null, 2));
+    else for (const [k, v] of Object.entries(global)) process.stderr.write(`  ${DIM}${k}:${RESET} ${typeof v === "string" ? v : JSON.stringify(v)}\n`);
+    reportDropped(updates, global);
     return;
   }
 
@@ -142,8 +159,9 @@ export async function agentCommand(
     const created = await api.createAgent();
     const id = getItemId(created);
     const agent = Object.keys(updates).length ? await api.updateAgentSettings(id, id, updates) : created;
-    if (args.json) { console.log(JSON.stringify(agent, null, 2)); return; }
-    process.stderr.write(`${GREEN}✅ Created agent ${getDisplayName(agent)}${RESET}  ${DIM}${id}${RESET}\n`);
+    if (args.json) console.log(JSON.stringify(agent, null, 2));
+    else process.stderr.write(`${GREEN}✅ Created agent ${getDisplayName(agent)}${RESET}  ${DIM}${id}${RESET}\n`);
+    reportDropped(updates, agent);
     return;
   }
 
