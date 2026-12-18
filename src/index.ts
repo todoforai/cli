@@ -862,7 +862,8 @@ async function main() {
     const projectId = todo.projectId;
     // getTodo only returns agentSettingsId; addMessage needs the full settings (id+name+…),
     // so fetch them when the todo didn't inline them.
-    const agent = todo.agentSettings || await api.getAgentSettings(todo.agentSettingsId);
+    let agent = todo.agentSettings || await api.getAgentSettings(todo.agentSettingsId);
+    if (args.model) agent = { ...agent, model: args.model };
 
     // Display existing messages
     for (const msg of todo.messages || []) {
