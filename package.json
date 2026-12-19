@@ -26,7 +26,7 @@
     "dev": "bun run src/index.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^1.4.0",
+    "@agentclientprotocol/sdk": "^2.15.0",
     "@shared/api": "file:../packages/shared-api",
     "@shared/credentials": "file:../packages/shared-credentials",
     "@todoforai/update-notifier": "^0.4.0",
