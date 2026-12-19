@@ -68,7 +68,7 @@ jobs:
     needs: binaries
     runs-on: windows-latest
     steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: cli-binaries
         path: release
@@ -104,13 +104,13 @@ jobs:
         ref: ${{ inputs.tag }}
         fetch-depth: 0
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: cli-binaries
         path: release
 
     # Signing changed the exe's bytes: take the signed one, then checksum.
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: cli-windows-signed
         path: release
