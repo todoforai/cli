@@ -40,6 +40,20 @@ test("signal mid-create detaches with the resume hint", async () => {
   await killedWith("SIGTERM", 143, false, "exit-race-child.ts", "CREATING", "detach");
 }, 15_000);
 
+test("device token subscribes and replays READY on the device REST mount", async () => {
+  const be = fakeBackend();
+  const ws = new FrontendWebSocket(await be.listen(), "dst_test");
+  try {
+    expect(await ws.subscribe("todo-1")).toBe(true);
+    be.setStatus("READY");
+    expect(await ws.subscribe("todo-1", undefined, { replayStatus: true })).toBe(true);
+    expect((await ws.completion("todo-1")).success).toBe(true);
+  } finally {
+    await ws.close();
+    await be.close();
+  }
+});
+
 test("failed initial subscribe goes through the reconnect window", async () => {
   const be = fakeBackend();
   const url = await be.listen();

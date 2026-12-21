@@ -8,7 +8,8 @@ export function fakeBackend(port = 0) {
   let status = "RUNNING";
   let failing = 0, hang = false;
   const http: Server = createServer((req, res) => {
-    if (req.method === "POST" && /\/api\/v1\/todos\/[^/]+\/subscribe$/.test(req.url || "")) {
+    const base = String(req.headers["x-api-key"]).startsWith("dst_") ? "/dst/v1" : "/api/v1";
+    if (req.method === "POST" && req.url === `${base}/todos/todo-1/subscribe`) {
       if (hang) return; // never answers: client-side timeouts must cut it
       if (failing > 0 && failing--) return res.writeHead(503).end();
       res.writeHead(200, { "content-type": "application/json" });
