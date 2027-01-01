@@ -46,7 +46,7 @@ Fields (PUT /todos/{id}):
                    unix ms; now (= start-now, also 0) runs it; none|draft parks it unstarted
   agent            its default agent (the model, instructions and tools come with it): an agent
                    name or id as \`tfa-cli agent list\` shows them (alias: agentSettingsId)
-  public           true|false — refused from an agent shell (isPublic)
+  public           true|false — an agent shell may only set false (isPublic)
   priority         high|medium|low: feed priority; for Assistant Urgent use todo file <id> tod@urgent
   kind             task|info — promote an ⓘ info row to a task (or back)
   section          one of its group's sections (project groups set <slug> sections=…); "" takes it out
@@ -95,7 +95,7 @@ Usage:
   tfa-cli project list                             Projects you can access (* = default)
   tfa-cli project members                          Who is on it (notify --to <email> reaches them)
   tfa-cli project set <field=value>…               name=… description=… logo=<https image url|"">
-                                                    (isPublic refused from an agent shell)
+                                                    (isPublic: an agent shell may only set false)
   tfa-cli project default                          Make it the project you land on at /
   tfa-cli project agent <agent>                    Default agent for new todos in this project
   tfa-cli project groups                           List todo groups
