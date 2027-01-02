@@ -41,7 +41,8 @@ import { machineCommand, printMachineHelp } from "./machine-command";
 import { todoCommand, projectCommand, brandCommand, deviceCommand, printTodoHelp, printTodoMessageHelp, printProjectHelp, printBrandHelp, printDeviceHelp, voiceDeviceCommand } from "./manage-command";
 import { listTodosCommand, printListTodosHelp } from "./list-todos";
 import { inboxCommand, notifyCommand, printInboxHelp, printNotifyHelp } from "./notify-command";
-import { chatCommand, printChatHelp } from "./chat-command";
+import { chatCommand } from "./chat-command";
+import { MESSENGER_HELP } from "@shared/fbe/shellCli/messenger";
 import { auditExportCommand, printAuditHelp, printAuditSchema } from "./audit-command";
 import { connectionsCommand, printConnectionsHelp } from "./connections-command";
 import { importCommand, printImportHelp } from "./import-command";
@@ -231,7 +232,7 @@ async function main() {
   if (positionals[0] === "audit" && positionals[1] !== "export") { if (positionals[1] === "schema") printAuditSchema(); else printAuditHelp(); process.exit(0); }
   if (positionals[0] === "connections" && args.help) { printConnectionsHelp(); process.exit(0); }
   if (positionals[0] === "notify" && args.help) { printNotifyHelp(); process.exit(0); }
-  if (positionals[0] === "chat" && args.help) { printChatHelp(); process.exit(0); }
+  if (positionals[0] === "chat" && args.help) { console.log(MESSENGER_HELP); process.exit(0); }
   if (positionals[0] === "import" && args.help) { printImportHelp(); process.exit(0); }
   if (positionals[0] === "memory" && args.help) { printMemoryHelp(); process.exit(0); }
   if (positionals[0] === "notes" && args.help) { printNotesHelp(); process.exit(0); }
@@ -432,6 +433,7 @@ async function main() {
   if (positionals[0] === "audit") { if (args.todo) args.todo = await rid(args.todo); await auditExportCommand(api, args, scopedProject); return; }
   if (positionals[0] === "connections") { await connectionsCommand(api, args); return; }
   if (positionals[0] === "notify") { await notifyCommand(api, positionals, args, scopedProject); return; }
+  // Deprecated legacy alias of `tfa-messenger` (out of --help; kept for machines whose bridge lacks it).
   if (positionals[0] === "chat") { await chatCommand(api, positionals, args); return; }
   // Deprecated legacy alias of `tfa-show widgets` (out of --help; kept for backward compatibility).
   if (positionals[0] === "widgets") { await widgetsCommand(api, positionals, args, scopedProject); return; }
