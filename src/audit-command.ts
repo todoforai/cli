@@ -12,7 +12,7 @@ tfa-cli audit — the project's audit log, raw (JSONL: one event per line, oldes
 
 Usage:
   tfa-cli audit export [--since <when>] [--until <when>] [--todo <id>] [--user <userId>]
-                       [--agent <agentSettingsId>] [--type tool|permission|history|exec|export]
+                       [--agent <agentSettingsId>] [--type tool|permission|history|exec|export|edit]
                        [--project <id> | --project me] [-o file.jsonl]
   tfa-cli audit schema                 What each line holds (give it to any AI with the file)
 
@@ -55,6 +55,9 @@ type "exec"        Anything sent to a machine to run (a chat tool call, a Show's
                    blockId: a chat tool call as it started; its outcome is that block's
                    "tool" line.
 type "export"      Someone exported the log: filter (logged before the export's lines).
+type "edit"        A sent message was edited in place, or a tool block's result was cleared:
+                   via (person | api | agent), byTodoId? (agent's todo), length? {from, to},
+                   attachmentsAdded?, clearedBlockId?. Never holds the old or new text.
 
 Known credential shapes (API keys, tokens, auth headers, credential URL params) and
 secret-named fields are redacted when written ([REDACTED]); other secrets printed in

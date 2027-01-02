@@ -38,7 +38,7 @@ import { watchTodo } from "./watch";
 import { listAgentsCommand } from "./list-agents";
 import { agentCommand, printAgentHelp } from "./agent-command";
 import { machineCommand, printMachineHelp } from "./machine-command";
-import { todoCommand, projectCommand, brandCommand, deviceCommand, printTodoHelp, printProjectHelp, printBrandHelp, printDeviceHelp, voiceDeviceCommand } from "./manage-command";
+import { todoCommand, projectCommand, brandCommand, deviceCommand, printTodoHelp, printTodoMessageHelp, printProjectHelp, printBrandHelp, printDeviceHelp, voiceDeviceCommand } from "./manage-command";
 import { listTodosCommand, printListTodosHelp } from "./list-todos";
 import { inboxCommand, notifyCommand, printInboxHelp, printNotifyHelp } from "./notify-command";
 import { chatCommand, printChatHelp } from "./chat-command";
@@ -222,7 +222,7 @@ async function main() {
   if (positionals[0] === "status" && args.help) { printStatusHelp(); process.exit(0); }
   if ((positionals[0] === "show" || positionals[0] === "open") && args.help) { printShowHelp(); process.exit(0); }
   if (positionals[0] === "agent" && args.help) { printAgentHelp(); process.exit(0); }
-  if (positionals[0] === "todo" && args.help) { printTodoHelp(); process.exit(0); }
+  if (positionals[0] === "todo" && args.help) { if (positionals[1] === "message") printTodoMessageHelp(); else printTodoHelp(); process.exit(0); }
   if (positionals[0] === "project" && args.help) { printProjectHelp(); process.exit(0); }
   if (positionals[0] === "brand" && args.help) { printBrandHelp(); process.exit(0); }
   if (positionals[0] === "device" && args.help) { printDeviceHelp(); process.exit(0); }

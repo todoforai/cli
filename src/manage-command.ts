@@ -37,6 +37,8 @@ Usage:
                                                 From the box its run is at, file a card into its workflow's
                                                 group (section = one of the group's); the same ref again
                                                 re-sections that card, never doubles it
+  tfa-cli todo message <todo-id|-> <message-id> <field=value>…
+                                                Edit a message or clear a tool result (fields: --help)
 
 Fields (PUT /todos/{id}):
   title            first-line content (alias: content)
@@ -60,10 +62,6 @@ Fields (PUT /todos/{id}):
   project          move it (with its messages) to another project, by id or exact name (project list);
                    resets its group/section/state/assignee; refused while it runs; use it alone
 
-  tfa-cli todo message <todo-id|-> <message-id> <field=value>…
-                   Edit a SCHEDULED (not yet run) message: content, schedule (unix ms;
-                   0 = run now). Runs with the todo's own agent.
-
 Row HTML (todo html): a bare HTML fragment drawn live INSIDE the todo's board row, under its title —
   the tfa-show --bare harness: theme tokens, styled bare <button>/<input>, todo.exec/chat.
   Space: the row's width (~300-360px on desktop, full width on a phone) minus a 34px left indent,
@@ -80,8 +78,29 @@ Examples:
   tfa-cli todo set 3f2a91 parent=52614dd2 assignee=gabor@example.com
   tfa-cli todo set 3f2a91 project="Client X"     (move to another project)
   tfa-cli todo comment - "Asked by Gábor; waits for the Q3 numbers"
-  tfa-cli todo message - 8c1d… schedule=1760000000000
+  tfa-cli todo message - 8c1d… content="New text"
   tfa-cli status <todo-id> DONE                  (status has its own command)
+`);
+}
+
+export function printTodoMessageHelp() {
+  process.stderr.write(`
+tfa-cli todo message — edit a message or clear a tool result
+
+Usage:
+  tfa-cli todo message <todo-id|-> <message-id> <field=value>…
+
+Fields:
+  content    new message text
+  schedule   when a queued message runs (same format as todo set: "YYYY-MM-DD HH:MM", +30m, now, none)
+  clear      block id: removes that tool block's output (repeatable)
+
+IDs: tfa-cli --inspect <todo-id> --json --detailed
+
+Examples:
+  tfa-cli todo message - 8c1d… content="Updated prompt"
+  tfa-cli todo message - 8c1d… schedule=+30m
+  tfa-cli todo message - 8c1d… clear=blk_123
 `);
 }
 
@@ -225,13 +244,40 @@ export async function todoCommand(api: ApiClient, positionals: string[], args: R
   const todoId = (!idArg || idArg === "-") ? getEnv("TODO_ID") : idArg;
   if (sub === "message") {
     const [messageId, ...fields] = rest;
-    if (!todoId || !messageId || !fields.length) fail("Usage: tfa-cli todo message <todo-id|-> <message-id> <field=value>…");
-    const updates = parseAssignments(fields, { schedule: "scheduledTimestamp" });
-    // The scheduler runs the message with this agent: always the TARGET todo's own.
-    const agentSettingsId = (await api.getTodo(todoId))?.agentSettingsId;
-    if (!agentSettingsId) fail("Todo has no agent assigned");
-    await api.updateScheduledMessage(todoId, messageId, agentSettingsId, updates);
-    process.stderr.write(`${GREEN}✅ message ${messageId} updated: ${Object.keys(updates).join(", ")}${RESET}\n`);
+    if (!todoId || !messageId || !fields.length) fail("Usage: tfa-cli todo message <todo-id|-> <message-id> <field=value>… (see --help)");
+    const clearIds: string[] = [];
+    const updates: { content?: string; scheduledTimestamp?: number } = {};
+    for (const f of fields) {
+      const eq = f.indexOf("=");
+      if (eq < 1) fail(`Expected field=value, got: ${f}`);
+      const key = f.slice(0, eq);
+      const val = f.slice(eq + 1);
+      if (key === "content") {
+        updates.content = val;
+      } else if (key === "schedule" || key === "scheduledTimestamp") {
+        const parsed = parseSchedule(val);
+        updates.scheduledTimestamp = parsed === "now" ? 0 : parsed;
+      } else if (key === "clear") {
+        const bid = val.trim();
+        if (!bid) fail("clear= requires a block id");
+        clearIds.push(bid);
+      } else {
+        fail(`Unknown field: ${key} (expected content, schedule or clear)`);
+      }
+    }
+    const done: string[] = [];
+    if (Object.keys(updates).length) {
+      // The scheduler runs the message with this agent: always the TARGET todo's own.
+      const agentSettingsId = (await api.getTodo(todoId))?.agentSettingsId;
+      if (!agentSettingsId) fail("Todo has no agent assigned");
+      await api.updateScheduledMessage(todoId, messageId, agentSettingsId, updates);
+      done.push(...Object.keys(updates));
+    }
+    for (const bid of clearIds) {
+      await api.clearBlockResult(todoId, messageId, bid);
+      done.push(`cleared:${bid}`);
+    }
+    process.stderr.write(`${GREEN}✅ message ${messageId} updated: ${done.join(", ")}${RESET}\n`);
     return;
   }
   if (sub === "comment") {

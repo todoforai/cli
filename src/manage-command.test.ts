@@ -88,3 +88,36 @@ test('todo set project= moves the todo, resolving a project name to its id', asy
   } finally { process.exit = exit; }
   expect(moveTodoToProject).toHaveBeenCalledTimes(1);
 });
+
+test('todo message parses schedule with parseSchedule, clears blocks via clear=, and combines fields', async () => {
+  const { todoCommand } = await import('./manage-command');
+  const { spyOn } = await import('bun:test');
+  const updateScheduledMessage = mock(async () => null);
+  const clearBlockResult = mock(async () => null);
+  const getTodo = mock(async () => ({ agentSettingsId: 'ag1' }));
+  const api = { getTodo, updateScheduledMessage, clearBlockResult };
+  const err = spyOn(process.stderr, 'write').mockImplementation(() => true);
+  try {
+    await todoCommand(api as any, ['todo', 'message', 't1', 'm1', 'clear=b1', 'clear=b2'], {});
+    expect(clearBlockResult).toHaveBeenCalledTimes(2);
+    expect(clearBlockResult).toHaveBeenNthCalledWith(1, 't1', 'm1', 'b1');
+    expect(clearBlockResult).toHaveBeenNthCalledWith(2, 't1', 'm1', 'b2');
+    expect(getTodo).not.toHaveBeenCalled();
+    expect(updateScheduledMessage).not.toHaveBeenCalled();
+
+    await todoCommand(api as any, ['todo', 'message', 't1', 'm1', 'content=2026', 'schedule=now', 'clear=b3'], {});
+    expect(updateScheduledMessage).toHaveBeenLastCalledWith('t1', 'm1', 'ag1', { content: '2026', scheduledTimestamp: 0 });
+    expect(clearBlockResult).toHaveBeenLastCalledWith('t1', 'm1', 'b3');
+
+    const exit = spyOn(process, 'exit').mockImplementation(() => { throw new Error('exit'); });
+    try {
+      await expect(todoCommand(api as any, ['todo', 'message', 't1', 'm1', 'contnt=oops'], {})).rejects.toThrow('exit');
+    } finally { exit.mockRestore(); }
+
+    const before = Date.now();
+    await todoCommand(api as any, ['todo', 'message', 't1', 'm1', 'schedule=+30m'], {});
+    const sentTs = (updateScheduledMessage.mock.calls.at(-1) as any)?.[3]?.scheduledTimestamp;
+    expect(sentTs).toBeGreaterThanOrEqual(before + 29 * 60_000);
+    expect(sentTs).toBeLessThanOrEqual(before + 31 * 60_000);
+  } finally { err.mockRestore(); }
+});
